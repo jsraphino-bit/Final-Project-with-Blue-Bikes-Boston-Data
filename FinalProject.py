@@ -13,19 +13,22 @@ import pydeck as pdk
 import numpy as np 
 
 def load_data(path="blue_bike_sept_2020.csv"):
-    df = pd.read_csv(path)
-    # This helps the app from crashing if a date is formatted weirdly
+    # 1. Read the data from GitHub
+    #df = pd.read_csv("https://raw.githubusercontent.com/jsraphino-bit/Final-Project-with-Blue-Bikes-Boston-Data/main/blue_bike_sept_2020.txt", sep=None, engine='python')
+    df = pd.read_csv("blue_bike_sept_2020.csv")
+
+    # 2. Create the 'start_time' column first
     df['start_time'] = pd.to_datetime(df['starttime'], errors='coerce')
- 
-  # Drop rows where the time coversion failed
-    df = df.dropna(subset=['start_time'])
-
-# Extract features for analysis
+    
+    # 3. Create the 'hour' column second
     df['hour'] = df['start_time'].dt.hour
-    df['day_of_week'] = df['start_time'].dt.day_name()
 
-    df['start station latitude'] =  pd.to_numeric(df['start station latitude'])
-    df['start station longitude'] =  pd.to_numeric(df['start station longitude'])
+    df = df.rename(columns={'start station longitude': 'longitude', 'start station latitude': 'latitude'})
+    
+    # 4. Extract other features and clean
+    df['day_of_week'] = df['start_time'].dt.day_name()
+    df = df.dropna(subset=['start_time'])
+    
     return df
 
 # For mapping purposes a municipality column is necessary
@@ -53,28 +56,26 @@ def create_hourly_chart(df, user_type):
 
 def create_map(df):
     # Map - PyDeck Interactive Map
-    map_data = df.groupby(['start station name', 'start station latitude', 'start station longitude']).size().reset_index(name='counts')
-
     view_state = pdk.ViewState(
-        latitude=map_data['start station latitude'].mean(),
-        longitude=map_data['start station longitude'].mean(),
+        latitude=df['latitude'].mean(),
+        longitude=df['longitude'].mean(),
         zoom=12,
         pitch=0
     )
 
     layer = pdk.Layer(
         "ScatterplotLayer",
-        data =map_data,
-        get_position='[start station longitude, start station latitude]',
+        data = df,
+        get_position=['longitude', 'latitude'],
         get_radius= 100,
-        get_fill_color = [255, 165, 0, 160],
+        get_color = [255, 255, 0],
         pickable=True,
     )
     
     boston_map = pdk.Deck(
         layers=[layer],
         initial_view_state=view_state,
-        tooltip={"text": "Station: {start station name}\nRides: {ride_count}"}
+        tooltip={"text": "Station: {start station name}\nRides: {ride_counts}"}
     )
     return boston_map
 
@@ -127,7 +128,6 @@ def main():
     with tab2:
         st.header("Popular Starting Points")
         st.pydeck_chart(create_map(duration_df))
-        st.caption("Larger circles indicate more frequent trip starts.")
     with tab3:
         st.header("Hourly Patterns")
         st.pyplot(create_day_chart(duration_df,min_dur))
